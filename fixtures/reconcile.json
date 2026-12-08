@@ -1,0 +1,78 @@
+{
+  "query": [
+    1,
+    1
+  ],
+  "threshold": 0.55,
+  "expected": {
+    "prints": 2,
+    "negatives": 4,
+    "uncatalogued": 1
+  },
+  "returns": [
+    {
+      "shard": "prints",
+      "candidates": [
+        {
+          "id": "print-834",
+          "features": [
+            900,
+            100
+          ]
+        },
+        {
+          "id": "print-385",
+          "features": [
+            899,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "shard": "negatives",
+      "candidates": [
+        {
+          "id": "neg-003",
+          "features": [
+            950,
+            49
+          ]
+        },
+        {
+          "id": "neg-176",
+          "features": [
+            997,
+            2
+          ]
+        },
+        {
+          "id": "neg-140",
+          "features": [
+            991,
+            8
+          ]
+        },
+        {
+          "id": "neg-614",
+          "features": [
+            999,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "shard": "uncatalogued",
+      "candidates": [
+        {
+          "id": "box-68",
+          "features": [
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}
