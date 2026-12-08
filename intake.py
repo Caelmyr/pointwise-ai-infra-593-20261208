@@ -1,4 +1,4 @@
-"""Load the catalogue plan and pick returned shard frames for a replay."""
+"""Load the catalogue plan and connect worker returns to it."""
 
 from dataclasses import dataclass
 from math import isfinite
@@ -42,6 +42,52 @@ def read_frames(document):
             rows[item_id] = vector(candidate['features'], len(query))
         frames.append(Frame(receipt['shard'], rows))
     return query, threshold, plan, frames
+
+
+def content_fingerprint(frame):
+    """Order-insensitive identity of a return's candidate content.
+
+    Two returns are the same saved return when they carry the same catalogue
+    candidates with the same feature vectors, regardless of candidate order
+    and regardless of being re-sent verbatim.
+    """
+    return tuple(sorted((item_id, features) for item_id, features in frame.rows.items()))
+
+
+def reconcile_plan(plan, frames):
+    """Match every registered shard against its captured returns.
+
+    Returns ``(retry_shards, usable)``. ``retry_shards`` lists, in plan order,
+    every registered shard that is missing a return, whose candidate count
+    disagrees with the plan, or that has two returns with different content.
+    ``usable`` holds one representative frame per satisfied shard, in plan
+    order; identical duplicate returns are collapsed into one frame so each
+    candidate is scored at most once.
+    """
+    returns_by_shard = {}
+    for frame in frames:
+        if frame.shard in plan:
+            returns_by_shard.setdefault(frame.shard, []).append(frame)
+
+    retry_shards = []
+    usable = []
+    for shard, expected_count in plan.items():
+        returns = returns_by_shard.get(shard, [])
+        if not returns:
+            retry_shards.append(shard)
+            continue
+        if any(len(frame.rows) != expected_count for frame in returns):
+            retry_shards.append(shard)
+            continue
+        fingerprints = {content_fingerprint(frame) for frame in returns}
+        if len(fingerprints) > 1:
+            retry_shards.append(shard)
+            continue
+        # All captured returns are the same content (up to candidate order);
+        # the first view is a fine representative because scoring is order
+        # independent.
+        usable.append(returns[0])
+    return retry_shards, usable
 
 
 def select_frames(plan, frames):

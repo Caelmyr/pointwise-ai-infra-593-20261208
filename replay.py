@@ -5,21 +5,36 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from archive import archive
-from intake import read_frames, select_frames
-from merge import merge
-from scoring import Work, score_shard
+from archive import receipt_for
+from intake import read_frames, reconcile_plan
+from merge import merge_global
+from scoring import Work, score_shard_result
 
 
 def replay(document, capacity):
     if type(capacity) is not int or capacity < 1:
         raise ValueError('batch capacity must be a positive integer')
     query, threshold, plan, frames = read_frames(document)
-    returned = select_frames(plan, frames)
+    retry_shards, usable = reconcile_plan(plan, frames)
+
+    # Fresh work counters for every replay call (each CLI input gets its own
+    # replay, so receipts never share scoring or merge accounting).
     work = Work()
-    previews = (score_shard(query, frame, capacity, work) for frame in returned)
-    preview = merge(row for row in previews if row is not None)
-    return {**archive(preview, threshold), **asdict(work)}
+
+    if retry_shards:
+        # Incomplete or conflicting returns: no whole-library score is
+        # trusted; list every registered shard that needs another fetch.
+        return {
+            **receipt_for(None, threshold, retry_shards),
+            **asdict(work),
+        }
+
+    results = (score_shard_result(query, frame, capacity, work) for frame in usable)
+    outcome = merge_global(results, work)
+    return {
+        **receipt_for(outcome, threshold),
+        **asdict(work),
+    }
 
 
 def main():
